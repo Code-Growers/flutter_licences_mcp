@@ -15,8 +15,9 @@ void main() {
 
     test('listLicences returns packages with expected fields', () async {
       final lockFile = File(p.join(exampleDir, 'pubspec.lock'));
-      if (!lockFile.existsSync())
+      if (!lockFile.existsSync()) {
         return; // skip if not yet `flutter pub get`-ed
+      }
 
       final results = await service.listLicences(rootDir: exampleDir);
 

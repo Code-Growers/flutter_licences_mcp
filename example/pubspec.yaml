@@ -5,22 +5,23 @@ publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.10.7
+  sdk: ^3.13.0
 
 dependencies:
   flutter:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
 
   # BSD-3-Clause packages
   http: ^1.2.0
+  material_ui: ^1.1.0
 
   # MIT packages
   provider: ^6.1.0
 
   # BSD-3-Clause packages
-  intl: ^0.19.0
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:

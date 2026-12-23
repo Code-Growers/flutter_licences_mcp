@@ -45,4 +45,5 @@ Arguments: {
 | `cupertino_icons` | MIT          |
 | `http`            | BSD-3-Clause |
 | `intl`            | BSD-3-Clause |
+| `material_ui`     | BSD-3-Clause |
 | `provider`        | MIT          |
