@@ -41,7 +41,7 @@ void main(List<String> arguments) async {
 
   final implementation = Implementation(
     name: 'flutter-licences-mcp',
-    version: '0.0.1',
+    version: '0.0.2',
   );
 
   final server = McpServer(implementation);

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dart_pubspec_licenses/dart_pubspec_licenses.dart';
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 /// Compact per-package licence info returned by our MCP tools.
 /// Full licence text is intentionally omitted to keep AI context windows small.
@@ -11,6 +12,8 @@ class LicenceService {
   ///
   /// Requires a valid `pubspec.yaml` (and a resolved `pubspec.lock`) in
   /// [rootDir]. Packages are deduplicated by name and sorted alphabetically.
+  /// Every locked package except SDK packages is listed; a package that cannot
+  /// be loaded has the licence type `Unknown`.
   /// Full licence text is NOT included — only the compact SPDX identifiers,
   /// so the output stays concise for AI agent context windows.
   ///
@@ -90,28 +93,30 @@ class LicenceService {
     required bool includeTransitive,
   }) {
     // Build sets of direct / dev dependency names for classification
-    final directNames = {
-      for (final d in project.package.dependencies) d.name,
-    };
-    final devNames = {
-      for (final d in project.package.devDependencies) d.name,
-    };
+    final directNames = _dependencyNames(project, 'dependencies');
+    final devNames = _dependencyNames(project, 'dev_dependencies');
+
+    String dependencyType(String name) => directNames.contains(name)
+        ? 'direct'
+        : devNames.contains(name)
+            ? 'dev'
+            : 'transitive';
+
+    final lockFile = File(project.pubspecLockPath);
+    final locked = loadYaml(lockFile.readAsStringSync())['packages'] as Map;
 
     // Deduplicate by name (the same package can appear via multiple dep paths)
     final seen = <String>{};
     final results = <PackageLicence>[];
 
     for (final pkg in project.allDependencies) {
-      // Skip SDK packages (dart, flutter) — not user-installed
-      if (pkg.isSdk) continue;
+      // Skip SDK packages (dart, flutter) — not user-installed.
+      // `pkg.isSdk` is also true for path dependencies, so ask the lockfile.
+      if (locked[pkg.name]?['source'] == 'sdk') continue;
       // Skip duplicates
       if (!seen.add(pkg.name)) continue;
 
-      final depType = directNames.contains(pkg.name)
-          ? 'direct'
-          : devNames.contains(pkg.name)
-              ? 'dev'
-              : 'transitive';
+      final depType = dependencyType(pkg.name);
 
       if (!includeTransitive && depType == 'transitive') continue;
 
@@ -129,10 +134,31 @@ class LicenceService {
       });
     }
 
+    // `listDependencies` leaves out packages it cannot load
+    for (final MapEntry(key: name as String, value: entry) in locked.entries) {
+      if (entry['source'] == 'sdk' || !seen.add(name)) continue;
+
+      final depType = dependencyType(name);
+      if (!includeTransitive && depType == 'transitive') continue;
+
+      results.add({
+        'package': name,
+        'version': entry['version'] ?? 'unknown',
+        'dependencyType': depType,
+        'spdxIdentifiers': <String>[],
+        'licenceType': 'Unknown',
+        'repository': null,
+      });
+    }
+
     results.sort(
         (a, b) => (a['package'] as String).compareTo(b['package'] as String));
     return results;
   }
+
+  Set<String> _dependencyNames(ProjectStructure project, String section) => {
+        ...?(project.package.pubspec?[section] as Map?)?.keys.cast<String>(),
+      };
 
   Set<String> _expandAliases(List<String> licences) {
     final result = <String>{};

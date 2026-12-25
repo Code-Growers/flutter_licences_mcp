@@ -8,13 +8,13 @@ In modern agentic development workflows, AI coding assistants add packages to yo
 
 This creates a real legal risk. A single copyleft dependency (GPL, AGPL) sneaking into a commercial product can impose obligations you did not choose. Traditional CI gates catch this late. Agents add packages early and often.
 
-**The solution: force agents to check licences _before_ they add a package**, using this MCP server and an `AGENTS.md` steering file in your repo.
+**The solution: force agents to check licences _before_ they commit a new package**, using this MCP server and an `AGENTS.md` steering file in your repo.
 
 ## How It Works
 
 1. Install this MCP server in your AI assistant's MCP configuration.
 2. Add an [AGENTS.md](AGENTS.md) file to your repository root with your approved licence policy.
-3. AI agents that respect `AGENTS.md` will call `check_licence_compliance` before adding dependencies, and will stop (or warn) if a package's licence is not on your approved list.
+3. AI agents that respect `AGENTS.md` will call `check_licence_compliance` after adding a dependency and before committing it, and will revert the change (or warn) if a package's licence is not on your approved list.
 
 ## Installation
 
@@ -153,11 +153,13 @@ A minimal policy block looks like:
 ```markdown
 ## Licence Policy
 
-Before adding any new pub.dev package, call the `check_licence_compliance` MCP tool
+When adding a new pub.dev package, edit `pubspec.yaml` and run `flutter pub get` (or `dart pub get`).
+Before committing, call the `check_licence_compliance` MCP tool
 with `allowedLicences: ["MIT", "BSD", "Apache-2.0", "ISC"]`.
+The tool only sees packages that are already in `pubspec.lock`.
 
-- If `isCompliant` is `false`, do NOT add the package. Inform the user.
-- If `licenceType` is `Unknown`, ask the user to verify before proceeding.
+- If `isCompliant` is `false`, revert the change. Inform the user.
+- If `licenceType` is `Unknown`, do not commit. Ask the user to verify before proceeding.
 ```
 
 This turns every agent session into a licence-aware workflow without requiring changes to CI pipelines or code review checklists.

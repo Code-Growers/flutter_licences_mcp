@@ -105,5 +105,112 @@ void main() {
       expect(purelyBsdNonCompliant, isEmpty,
           reason: 'BSD alias should cover BSD-2-Clause and BSD-3-Clause');
     });
+
+    group('covers every locked package', () {
+      late Directory tempDir;
+      late String projectDir;
+
+      setUp(() {
+        tempDir = Directory.systemTemp.createTempSync('licence_service_test');
+        projectDir = p.join(tempDir.path, 'app');
+        Directory(projectDir).createSync();
+
+        final localDir = Directory(p.join(tempDir.path, 'local_package'))
+          ..createSync();
+        File(p.join(localDir.path, 'pubspec.yaml')).writeAsStringSync('''
+name: local_package
+description: A package next to the project.
+version: 1.2.3
+''');
+        // The licence of this repository is MIT
+        File('LICENSE').copySync(p.join(localDir.path, 'LICENSE'));
+
+        File(p.join(projectDir, 'pubspec.yaml')).writeAsStringSync('''
+name: app
+description: A test project.
+dependencies:
+  flutter:
+    sdk: flutter
+  local_package:
+    path: ../local_package
+dev_dependencies:
+  not_in_cache_dev: any
+''');
+        File(p.join(projectDir, 'pubspec.lock')).writeAsStringSync('''
+packages:
+  flutter:
+    dependency: "direct main"
+    description: flutter
+    source: sdk
+    version: "0.0.0"
+  local_package:
+    dependency: "direct main"
+    description:
+      path: "../local_package"
+      relative: true
+    source: path
+    version: "1.2.3"
+  not_in_cache:
+    dependency: transitive
+    description:
+      name: not_in_cache
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.0-missing"
+  not_in_cache_dev:
+    dependency: "direct dev"
+    description:
+      name: not_in_cache_dev
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.0-missing"
+''');
+      });
+
+      tearDown(() => tempDir.deleteSync(recursive: true));
+
+      List<String> names(Object? packages) => [
+            for (final pkg in packages as List) pkg['package'] as String,
+          ];
+
+      test('checkCompliance checks path dependencies', () async {
+        final result = await service.checkCompliance(
+          rootDir: projectDir,
+          allowedLicences: ['Apache-2.0'],
+        );
+
+        expect(names(result['nonCompliant']), equals(['local_package']));
+        expect((result['summary'] as Map)['isCompliant'], isFalse);
+      });
+
+      test('checkCompliance reports packages it cannot load as unknown',
+          () async {
+        final result = await service.checkCompliance(
+          rootDir: projectDir,
+          allowedLicences: ['MIT'],
+        );
+
+        expect(names(result['unknown']),
+            equals(['not_in_cache', 'not_in_cache_dev']));
+        expect((result['summary'] as Map)['unknown'], equals(2));
+      });
+
+      test('listLicences keeps the dependency type and leaves out the SDK',
+          () async {
+        final all = await service.listLicences(rootDir: projectDir);
+        final directOnly = await service.listLicences(
+            rootDir: projectDir, includeTransitive: false);
+
+        expect({
+          for (final pkg in all) pkg['package']: pkg['dependencyType']
+        }, {
+          'local_package': 'direct',
+          'not_in_cache': 'transitive',
+          'not_in_cache_dev': 'dev',
+        });
+        expect(
+            names(directOnly), equals(['local_package', 'not_in_cache_dev']));
+      });
+    });
   });
 }
